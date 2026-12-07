@@ -1,0 +1,5 @@
+Transaction Date,Type,Order,Card Brand,Card Source,Payout Status,Payout Date,Payout ID,Available On,Amount,Fee,Net,Checkout,Payment Method Name,Presentment Amount,Presentment Currency,Currency,Vat
+2026-12-01,charge,#1001,visa,online,paid,2026-12-03,P1,2026-12-03,100.00,3.20,96.80,,,,,EUR,
+2026-12-01,charge,#1002,visa,online,paid,2026-12-03,P1,2026-12-03,50.00,1.75,48.25,,,,,EUR,
+2026-12-02,refund,#1001,visa,online,paid,2026-12-03,P1,2026-12-03,-20.00,0.00,-20.00,,,,,EUR,
+2026-12-03,payout,,,,paid,2026-12-03,P1,2026-12-03,-125.05,0.00,-125.05,,,,,EUR,
