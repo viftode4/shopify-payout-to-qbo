@@ -3,11 +3,17 @@
 <meta name="description" content="Drop the Shopify payout transactions CSV, get a balanced QuickBooks Online journal entry import CSV per payout. Nothing is uploaded; it runs in your browser.">
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#222}#d{border:2px dashed #888;border-radius:8px;padding:2rem;text-align:center}input,button{font:inherit}pre{background:#f4f4f4;padding:.7rem;overflow:auto;max-height:16rem}.bad{color:#b00}label{display:block;margin:.2rem 0}</style></head><body>
 <h1>Shopify payout CSV &rarr; QuickBooks Online journal entries</h1>
-<p>Shopify &rarr; Finances &rarr; Payouts &rarr; Export the <b>payout transactions</b> CSV, drop it here. You get one balanced journal entry per payout in the QuickBooks Online import layout. Any payout that does not balance is listed instead of silently imported. <b>Nothing leaves your browser.</b></p>
+<p>In Shopify, go to <b>Finances &rarr; Payouts &rarr; Export</b> and select the payout transactions CSV here. The converter builds a journal entry per payout in the QuickBooks Online import layout and holds the download if an entry is unbalanced. <b>Your CSV stays in your browser.</b></p>
 <div id="d"><input type="file" id="f" accept=".csv"></div>
 <details><summary>Account names (rename to match your chart of accounts)</summary>
 <label>Bank/clearing <input id="bank" value="Shopify Clearing"></label><label>Sales <input id="sales" value="Shopify Sales"></label><label>Fees <input id="fees" value="Shopify Fees"></label><label>Refunds <input id="refunds" value="Shopify Refunds"></label><label>Adjustments <input id="other" value="Shopify Adjustments"></label></details>
-<div id="o"></div>
+<div id="o" role="status"></div>
+<section aria-labelledby="before-import">
+<h2 id="before-import">Before importing into QuickBooks</h2>
+<p>If a connector or bookkeeper already posted the sales or refunds, find those transactions and the related deposit in QuickBooks before you import. A journal can balance and still record a sale or refund twice. Check the Shopify payout ID, the bank reference and the orders or refunds behind the posted entry.</p>
+<p><a href="https://iftodo.ai/tools/shopify-payout-vs-quickbooks">Compare a payout with your bank and QuickBooks</a>. The free checker runs in your browser. The same page offers a €49 written diagnosis for one payout.</p>
+<p>Reviewing an open payout exception for a client? <a href="mailto:money@iftodo.ai?subject=Sales%20sync%20for%20Money%20-%20Monthly%20payout%20exceptions%20-%20journal%20converter&amp;body=Connector%3A%0D%0AStore%20count%3A%0D%0AWhat%20is%20holding%20up%20this%20close%3F%0D%0ANext%20close%20deadline%3A">Tell us what’s holding up the close</a>. Include your connector, store count, the open question and your deadline. Leave out client names, account numbers and exports.</p>
+</section>
 <p>Why this exists: Shopify&ndash;QuickBooks syncs often drop or double-count orders around refunds and fees, so the payout no longer matches the bank. See <a href="https://iftodo.ai/fix/shopify-not-syncing-with-quickbooks">a worked missing-order example</a>. Source (MIT): <a href="https://github.com/viftode4/shopify-payout-to-qbo">github.com/viftode4/shopify-payout-to-qbo</a>. Not yet tested against a live QuickBooks company; if an import is rejected, open an issue with the error text (remove customer data). Made by SLIME.</p>
 <script>
 
@@ -64,9 +70,55 @@ function convert(csvText, opts = {}) {
 }
 
 
-const $=i=>document.getElementById(i);
-$('f').onchange=async e=>{const t=await e.target.files[0].text();const o={};['bank','sales','fees','refunds','other'].forEach(k=>o[k]=$(k).value);
- try{const r=convert(t,o);const b=URL.createObjectURL(new Blob([r.csv],{type:'text/csv'}));
- $('o').innerHTML='<p>'+r.payouts+' payouts converted. <a download="journal.csv" href="'+b+'">Download journal.csv</a></p>'+r.problems.map(p=>'<p class="bad">UNBALANCED '+p.replace(/</g,'&lt;')+'</p>').join('')+'<pre></pre>';$('o').querySelector('pre').textContent=r.csv.split('\n').slice(0,40).join('\n');
- }catch(x){$('o').innerHTML='<p class="bad"></p>';$('o').firstChild.textContent=x.message}};
+const $ = id => document.getElementById(id);
+let downloadUrl;
+$('f').onchange = async event => {
+  const file = event.target.files[0];
+  const output = $('o');
+  output.replaceChildren();
+  if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+  downloadUrl = undefined;
+  if (!file) return;
+
+  try {
+    const text = await file.text();
+    if (event.target.files[0] !== file) return;
+    const accounts = Object.fromEntries(
+      ['bank', 'sales', 'fees', 'refunds', 'other'].map(key => [key, $(key).value])
+    );
+    const result = convert(text, accounts);
+    if (result.problems.length) {
+      const notice = document.createElement('p');
+      notice.className = 'bad';
+      notice.textContent = 'Download held. Review these payouts and correct the source export before importing.';
+      const list = document.createElement('ul');
+      for (const problem of result.problems) {
+        const item = document.createElement('li');
+        item.textContent = problem;
+        list.append(item);
+      }
+      output.append(notice, list);
+      return;
+    }
+
+    const lines = result.csv.trimEnd().split('\n');
+    if (lines.length < 2) throw new Error('No journal lines found in this export.');
+    downloadUrl = URL.createObjectURL(new Blob([result.csv], { type: 'text/csv' }));
+    const link = document.createElement('a');
+    link.download = 'journal.csv';
+    link.href = downloadUrl;
+    link.textContent = 'Download journal.csv';
+    const summary = document.createElement('p');
+    summary.append('Journal CSV ready. Review the checks below before importing. ', link);
+    const preview = document.createElement('pre');
+    preview.textContent = lines.slice(0, 40).join('\n');
+    output.append(summary, preview);
+  } catch (error) {
+    if (event.target.files[0] !== file) return;
+    const notice = document.createElement('p');
+    notice.className = 'bad';
+    notice.textContent = error.message;
+    output.append(notice);
+  }
+};
 </script></body></html>
