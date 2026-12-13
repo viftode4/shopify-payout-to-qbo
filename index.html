@@ -3,15 +3,16 @@
 <meta name="description" content="Drop the Shopify payout transactions CSV, get a balanced QuickBooks Online journal entry import CSV per payout. Nothing is uploaded; it runs in your browser.">
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#222}#d{border:2px dashed #888;border-radius:8px;padding:2rem;text-align:center}input,button{font:inherit}pre{background:#f4f4f4;padding:.7rem;overflow:auto;max-height:16rem}.bad{color:#b00}label{display:block;margin:.2rem 0}</style></head><body>
 <h1>Shopify payout CSV &rarr; QuickBooks Online journal entries</h1>
-<p>In Shopify, go to <b>Finances &rarr; Payouts &rarr; Export</b> and select the payout transactions CSV here. The converter builds a journal entry per payout in the QuickBooks Online import layout and holds the download if an entry is unbalanced or a payout ID or date is missing or ambiguous. <b>Your CSV stays in your browser.</b></p>
+<p>In Shopify, go to <b>Finances &rarr; Payouts &rarr; Export</b> and select the payout transactions CSV here. Each row must have a payout ID and date. The converter checks Amount minus Fee against Net on each row before building the journal. Use one payout currency per file. <b>Your CSV stays in your browser.</b></p>
 <div id="d"><input type="file" id="f" accept=".csv"></div>
 <details><summary>Account names (rename to match your chart of accounts)</summary>
 <label>Bank/clearing <input id="bank" value="Shopify Clearing"></label><label>Sales <input id="sales" value="Shopify Sales"></label><label>Fees <input id="fees" value="Shopify Fees"></label><label>Refunds <input id="refunds" value="Shopify Refunds"></label><label>Adjustments <input id="other" value="Shopify Adjustments"></label></details>
 <div id="o" role="status"></div>
+<p>Check the row count against Shopify. Without transaction IDs, a repeated row can still balance. The converter cannot confirm that every payment belongs to this payout.</p>
 <section aria-labelledby="before-import">
 <h2 id="before-import">Before importing into QuickBooks</h2>
 <p>If a connector or bookkeeper already posted the sales or refunds, find those transactions and the related deposit in QuickBooks before you import. A journal can balance and still record a sale or refund twice. Check the Shopify payout ID, the bank reference and the orders or refunds behind the posted entry.</p>
-<p><a href="https://iftodo.ai/tools/shopify-payout-vs-quickbooks">Compare a payout with your bank and QuickBooks</a>. The free checker runs in your browser. The same page offers a €49 written diagnosis for one payout.</p>
+<p><a href="https://iftodo.ai/tools/shopify-payout-vs-quickbooks?utm_source=journal_converter&amp;utm_medium=tool">Compare a payout with your bank and QuickBooks</a>. The free checker runs in your browser. The same page offers a €49 written diagnosis for one payout.</p>
 <p>Reviewing an open payout exception for a client? <a href="mailto:money@iftodo.ai?subject=Sales%20sync%20for%20Money%20-%20Monthly%20payout%20exceptions%20-%20journal%20converter&amp;body=Connector%3A%0D%0AStore%20count%3A%0D%0AWhat%20is%20holding%20up%20this%20close%3F%0D%0ANext%20close%20deadline%3A">Tell us what’s holding up the close</a>. Include your connector, store count, the open question and your deadline. Leave out client names, account numbers and exports.</p>
 </section>
 <p>Why this exists: Shopify&ndash;QuickBooks syncs often drop or double-count orders around refunds and fees, so the payout no longer matches the bank. See <a href="https://iftodo.ai/fix/shopify-not-syncing-with-quickbooks">a worked missing-order example</a>. Source (MIT): <a href="https://github.com/viftode4/shopify-payout-to-qbo">github.com/viftode4/shopify-payout-to-qbo</a>. Not yet tested against a live QuickBooks company; if an import is rejected, open an issue with the error text (remove customer data). Made by SLIME.</p>
@@ -30,21 +31,35 @@ function parseCsv(text) {
     else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); f = ''; if (row.length > 1 || row[0] !== '') rows.push(row); row = []; }
     else f += c;
   }
+  if (q) throw new Error('Unclosed quote in CSV. Export the original file again.');
   if (f !== '' || row.length) { row.push(f); rows.push(row); }
   return rows;
 }
-const cents = (s) => Math.round(parseFloat(String(s || '0').replace(/[^0-9.\-]/g, '') || '0') * 100);
+function cents(s) {
+  if (!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(s)) return null;
+  const [whole, fraction = ''] = s.replace(/,/g, '').split('.');
+  const amount = Number(whole + fraction.padEnd(2, '0'));
+  return Number.isSafeInteger(amount) ? amount : null;
+}
 const fmt = (n) => (n / 100).toFixed(2);
 const csvq = (s) => /[",\n]/.test(s) ? '"' + String(s).replace(/"/g, '""') + '"' : String(s);
 
 function convert(csvText, opts = {}) {
   const a = Object.assign({ bank: 'Shopify Clearing', sales: 'Shopify Sales', fees: 'Shopify Fees', refunds: 'Shopify Refunds', other: 'Shopify Adjustments' }, opts);
   const [head, ...rows] = parseCsv(csvText);
-  const ix = {}; head.forEach((h, i) => ix[h.trim().toLowerCase()] = i);
+  if (!head || !rows.length) throw new Error('No payout records found.');
+  const ix = Object.create(null); head.forEach((h, i) => ix[h.trim().toLowerCase()] = i);
   for (const need of ['type', 'amount', 'fee', 'net', 'payout id']) if (!(need in ix)) throw new Error('Missing column: ' + need + ' (is this the payout transactions export?)');
   const g = (r, k) => (r[ix[k]] || '').trim();
   const payouts = new Map();
   const problems = [], reviews = [];
+  const currencyField = 'payout currency' in ix ? 'payout currency' : 'currency' in ix ? 'currency' : '';
+  const transactions = new Set();
+  let currency;
+  for (const key of ['type', 'amount', 'fee', 'net', 'transaction id', 'currency', 'payout currency']) {
+    if (head.filter(h => h.trim().toLowerCase() === key).length > 1)
+      problems.push('Repeated column: ' + key);
+  }
   function calendarDay(value) {
     const day = value.slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2})/.test(value)) return '';
@@ -56,6 +71,11 @@ function convert(csvText, opts = {}) {
   if (head.filter(h => h.trim().toLowerCase() === 'payout id').length !== 1)
     problems.push('Use one Payout ID column from the payout transactions export.');
   for (const [index, r] of rows.entries()) {
+    const record = 'Record ' + (index + 2);
+    if (r.length !== head.length) {
+      problems.push(record + ' has the wrong number of columns.');
+      continue;
+    }
     const pid = g(r, 'payout id');
     const date = calendarDay(g(r, 'payout date'));
     if (!pid || !date) {
@@ -66,17 +86,45 @@ function convert(csvText, opts = {}) {
     if (date !== p.date) problems.push('Conflicting payout dates for ' + pid);
     const amt = cents(g(r, 'amount')), fee = cents(g(r, 'fee')), net = cents(g(r, 'net'));
     const t = g(r, 'type').toLowerCase();
-    if (t === 'payout') { p.net += 0; payouts.set(pid, p); continue; } // the payout line itself mirrors the net
+    if (!t) problems.push(record + ' needs a transaction type.');
+    if (currencyField) {
+      const current = g(r, currencyField).toUpperCase();
+      if (!/^[A-Z]{3}$/.test(current) || (currency && currency !== current))
+        problems.push(record + ' needs the same three-letter payout currency as the rest of the file. Export one currency at a time.');
+      currency = currency || current;
+    }
+    if ([amt, fee, net].includes(null)) {
+      problems.push(record + ' needs numeric Amount, Fee and Net values with up to two decimal places. Use a period for decimals.');
+      continue;
+    }
+    if (amt - fee !== net) problems.push(record + ' has a Net different from Amount minus Fee.');
+    if (t === 'payout') {
+      if (p.mirror !== undefined || fee !== 0) problems.push(record + ' needs a single payout summary with zero fee.');
+      p.mirror = net;
+      payouts.set(pid, p);
+      continue;
+    }
+    if ('transaction id' in ix) {
+      const id = g(r, 'transaction id');
+      if (!id || transactions.has(id)) problems.push(record + ' has a missing or repeated Transaction ID.');
+      transactions.add(id);
+    }
+    p.activity = true;
     const activity = calendarDay(g(r, 'transaction date'));
     if (!activity) p.unknown++;
     else if (activity.slice(0, 7) !== date.slice(0, 7)) p.outside++;
     if (t === 'charge') p.sales += amt; else if (t === 'refund') p.refunds += amt; else p.other += amt;
     p.fee += fee; p.net += net; payouts.set(pid, p);
+    if (![p.sales, p.refunds, p.other, p.fee, p.net].every(Number.isSafeInteger))
+      problems.push(record + ' exceeds the supported total.');
   }
   const out = ['*JournalNo,*JournalDate,*AccountName,Debits,Credits,Description,Name'];
 
   for (const [pid, p] of payouts) {
     const d = (p.date || '').slice(0, 10), no = 'SHOP-' + pid, desc = 'Shopify payout ' + pid;
+    if (!p.activity) problems.push(no + ' needs individual transactions.');
+    if (p.mirror !== undefined && p.mirror !== -p.net)
+      problems.push(no + ' payout summary does not offset the transaction net. Check for missing or repeated rows.');
     if (p.outside || p.unknown) reviews.push(no + ' uses ' + d +
       '. Rows outside the payout month = ' + p.outside + '. Unreadable transaction dates = ' +
       p.unknown + '. Check the activity period before importing.');
@@ -88,6 +136,8 @@ function convert(csvText, opts = {}) {
     p.other >= 0 ? credit(a.other, p.other) : debit(a.other, -p.other);
     const dr = Math.max(p.net, 0) + Math.max(p.fee, 0) + Math.max(-p.refunds, 0) + Math.max(-p.other, 0);
     const cr = Math.max(p.sales, 0) + Math.max(p.other, 0);
+    if (!Number.isSafeInteger(dr) || !Number.isSafeInteger(cr) || !dr || !cr)
+      problems.push(no + ' needs nonzero totals within the supported range.');
     if (dr !== cr) problems.push(`${no}: debits ${fmt(dr)} != credits ${fmt(cr)} (check rows for this payout)`);
   }
   return { reviews, csv: problems.length ? '' : out.join('\n') + '\n', payouts: payouts.size, problems: [...new Set(problems)] };
