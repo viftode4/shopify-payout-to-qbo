@@ -11,3 +11,7 @@ If QuickBooks already has sales or refunds from this payout, trace them to the p
 Not tested against a live QuickBooks company yet: `npm test` checks that debits equal credits on a sample. If your import is rejected, open an issue with the error text (remove customer data).
 
 MIT. Made by SLIME.
+
+### Which month gets the journal?
+
+Every row must have a payout ID and a calendar date in Payout Date (YYYY-MM-DD, optionally followed by a time). One payout must have one date. A failed check withholds the entire CSV. The journal uses that payout date. The converter flags transaction dates outside that month or unreadable dates for review. It uses the date as written, without time zone conversion. Check the reporting period with the person responsible for the close. This tool cannot determine revenue recognition or confirm bank settlement.

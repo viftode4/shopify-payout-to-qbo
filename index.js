@@ -25,19 +25,42 @@ function convert(csvText, opts = {}) {
   for (const need of ['type', 'amount', 'fee', 'net', 'payout id']) if (!(need in ix)) throw new Error('Missing column: ' + need + ' (is this the payout transactions export?)');
   const g = (r, k) => (r[ix[k]] || '').trim();
   const payouts = new Map();
-  for (const r of rows) {
-    const pid = g(r, 'payout id') || 'unpaid';
-    const p = payouts.get(pid) || { date: g(r, 'payout date') || g(r, 'transaction date'), sales: 0, refunds: 0, other: 0, fee: 0, net: 0 };
+  const problems = [], reviews = [];
+  function calendarDay(value) {
+    const day = value.slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2})/.test(value)) return '';
+    const ms = Date.parse(day + 'T00:00:00Z');
+    return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === day ? day : '';
+  }
+  if (head.filter(h => h.trim().toLowerCase() === 'payout date').length !== 1)
+    problems.push('Use one Payout Date column from the payout transactions export.');
+  if (head.filter(h => h.trim().toLowerCase() === 'payout id').length !== 1)
+    problems.push('Use one Payout ID column from the payout transactions export.');
+  for (const [index, r] of rows.entries()) {
+    const pid = g(r, 'payout id');
+    const date = calendarDay(g(r, 'payout date'));
+    if (!pid || !date) {
+      problems.push('Record ' + (index + 2) + (pid ? ' needs a valid Payout Date (YYYY-MM-DD).' : ' needs a Payout ID.'));
+      continue;
+    }
+    const p = payouts.get(pid) || { date, outside: 0, unknown: 0, sales: 0, refunds: 0, other: 0, fee: 0, net: 0 };
+    if (date !== p.date) problems.push('Conflicting payout dates for ' + pid);
     const amt = cents(g(r, 'amount')), fee = cents(g(r, 'fee')), net = cents(g(r, 'net'));
     const t = g(r, 'type').toLowerCase();
     if (t === 'payout') { p.net += 0; payouts.set(pid, p); continue; } // the payout line itself mirrors the net
+    const activity = calendarDay(g(r, 'transaction date'));
+    if (!activity) p.unknown++;
+    else if (activity.slice(0, 7) !== date.slice(0, 7)) p.outside++;
     if (t === 'charge') p.sales += amt; else if (t === 'refund') p.refunds += amt; else p.other += amt;
     p.fee += fee; p.net += net; payouts.set(pid, p);
   }
   const out = ['*JournalNo,*JournalDate,*AccountName,Debits,Credits,Description,Name'];
-  const problems = [];
+
   for (const [pid, p] of payouts) {
     const d = (p.date || '').slice(0, 10), no = 'SHOP-' + pid, desc = 'Shopify payout ' + pid;
+    if (p.outside || p.unknown) reviews.push(no + ' uses ' + d +
+      '. Rows outside the payout month = ' + p.outside + '. Unreadable transaction dates = ' +
+      p.unknown + '. Check the activity period before importing.');
     const debit = (acct, c) => c > 0 && out.push([no, d, acct, fmt(c), '', desc, ''].map(csvq).join(','));
     const credit = (acct, c) => c > 0 && out.push([no, d, acct, '', fmt(c), desc, ''].map(csvq).join(','));
     // debit side: bank gets net, fees expense; credit side: sales, refunds and adjustments reversed by sign
@@ -48,6 +71,6 @@ function convert(csvText, opts = {}) {
     const cr = Math.max(p.sales, 0) + Math.max(p.other, 0);
     if (dr !== cr) problems.push(`${no}: debits ${fmt(dr)} != credits ${fmt(cr)} (check rows for this payout)`);
   }
-  return { csv: out.join('\n') + '\n', payouts: payouts.size, problems };
+  return { reviews, csv: problems.length ? '' : out.join('\n') + '\n', payouts: payouts.size, problems: [...new Set(problems)] };
 }
 module.exports = { convert, parseCsv };
