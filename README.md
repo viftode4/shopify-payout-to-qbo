@@ -32,3 +32,7 @@ MIT. Made by SLIME.
 ### Which month gets the journal?
 
 Every row must have a payout ID and a calendar date in Payout Date (YYYY-MM-DD, optionally followed by a time). One payout must have one date. A failed check withholds the entire CSV. The journal uses that payout date. The converter flags transaction dates outside that month or unreadable dates for review. It uses the date as written, without time zone conversion. Check the reporting period with the person responsible for the close. This tool cannot determine revenue recognition or confirm bank settlement.
+
+### Related write-ups
+
+Shopify payout and net-sales mismatches against QuickBooks, with the exact error text each connector shows: [Shopify net sales vs net payout](https://iftodo.ai/fix/shopify-net-sales-vs-net-payout), [Webgility "Index was out of range"](https://iftodo.ai/fix/shopify-webgility-payout-index-out-of-range), and the [index of 124 accounting sync errors](https://github.com/viftode4/accounting-sync-errors).
