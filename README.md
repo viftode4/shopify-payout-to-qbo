@@ -1,6 +1,6 @@
 # shopify-payout-to-qbo
 
-[Open the converter](https://viftode4.github.io/shopify-payout-to-qbo/) or [download the offline kit](https://github.com/viftode4/shopify-payout-to-qbo/releases/download/v0.2.0/shopify-payout-to-qbo-0.2.0.zip). Unzip the kit, open `index.html` in a browser and try `test/sample.csv`. The fictional payout should show 125.05 in Shopify Clearing. Your file stays on your device.
+[Open the converter](https://viftode4.github.io/shopify-payout-to-qbo/) or [download the offline kit](https://github.com/viftode4/shopify-payout-to-qbo/releases/download/v0.2.1/shopify-payout-to-qbo-0.2.1.zip). Unzip the kit, open `index.html` in a browser and try `test/sample.csv`. The fictional payout should show 125.05 in Shopify Clearing. Your file stays on your device.
 
 For your own data, export [Shopify Payments payout transactions](https://help.shopify.com/en/manual/payments/shopify-payments/payouts/view-details). Check the payout date and currency against Shopify. Use the transaction rows for one currency per file. Review the journal preview before downloading.
 
