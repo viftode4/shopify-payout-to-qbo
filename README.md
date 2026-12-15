@@ -4,7 +4,7 @@
 
 For your own data, export [Shopify Payments payout transactions](https://help.shopify.com/en/manual/payments/shopify-payments/payouts/view-details). Check the payout date and currency against Shopify. Use the transaction rows for one currency per file. Review the journal preview before downloading.
 
-If the bank deposit still differs, [compare the payout with QuickBooks](https://iftodo.ai/tools/shopify-payout-vs-quickbooks?utm_source=journal_converter&utm_medium=readme). That page also offers a €49 written review of one payout. The converter works offline. Opening the comparison page requires internet access.
+If the bank deposit still differs, [compare the payout with QuickBooks](https://challenge.iftodo.ai/shopify-payout.html?utm_source=journal_converter&utm_medium=readme). If one sale is missing or appears twice, [see a sample €49 diagnosis](https://iftodo.ai/sales-sync-diagnosis?utm_source=journal_converter&utm_medium=readme&utm_campaign=one_sale) for that record. The converter works offline. Opening the comparison page requires internet access.
 
 ### Command line
 
@@ -23,7 +23,7 @@ From the unzipped directory, use Node.js 22. No package installation is needed. 
 
 Account names default to `Shopify Clearing`, `Shopify Sales`, `Shopify Fees`, `Shopify Refunds`, `Shopify Adjustments`; rename them to your chart of accounts (or pass them as options to `convert()`).
 
-If QuickBooks already has sales or refunds from this payout, trace them to the posted entry and the related deposit before importing. A second journal can double-count a sale or refund even when the bank amount agrees. [Compare one payout in your browser](https://iftodo.ai/tools/shopify-payout-vs-quickbooks).
+If QuickBooks already has sales or refunds from this payout, trace them to the posted entry and the related deposit before importing. A second journal can double-count a sale or refund even when the bank amount agrees. [Compare one payout in your browser](https://challenge.iftodo.ai/shopify-payout.html).
 
 Tested on fictional exports only. Run `node test/test.js` to check the example and rejected inputs. Never post customer files or bank details in a public issue.
 
